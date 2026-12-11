@@ -451,24 +451,44 @@ def cards():
     return [c for c in out if c.switches()]
 
 
+BT_ROLES_CONF = os.path.expanduser(
+    '~/.config/wireplumber/wireplumber.conf.d/60-sound-panel-bluetooth.conf')
+BT_ROLES_NO_CALLS = '''# Written by Sound Panel ("Bluetooth microphone" switch off).
+# Leaves out the phone-call roles (hfp_*, hsp_*), so Bluetooth headphones
+# never drop into low-quality call mode and don't show up as a microphone.
+# Delete this file (or switch the mic back on in the app) to undo.
+monitor.bluez.properties = {
+  bluez5.roles = [ a2dp_sink a2dp_source bap_sink bap_source bap_bcast_sink bap_bcast_source ]
+}
+'''
+
+
 def bt_mics_enabled():
-    return 'Value: true' in run(['wpctl', 'settings', BT_MIC_SETTING])
+    return not os.path.exists(BT_ROLES_CONF)
 
 
 def set_bt_mics(on):
-    """Off: Bluetooth headsets offer no mic and stay in high-quality mode.
+    """Off: Bluetooth headsets offer no mic and no call mode at all, so they
+    stay in high-quality sound and don't clutter the desktop's mic list.
 
-    WirePlumber only adds/removes a headset's mic when it connects, so
-    connected headsets are reconnected (a few seconds without sound)."""
+    Changes WirePlumber's Bluetooth roles, which needs a WirePlumber restart
+    (about a second without sound); connected headsets are then reconnected
+    so the change applies to them right away."""
     run(['wpctl', 'settings', '--save', BT_MIC_SETTING, 'true' if on else 'false'])
-    for c in cards():
-        if not c.bt or not c.address:
-            continue
-        if not on and c.cur_name and c.cur_name.startswith('headset'):
-            c.set_kinds({SINK})
-        run(['bluetoothctl', 'disconnect', c.address], timeout=10)
+    if on:
+        if os.path.exists(BT_ROLES_CONF):
+            os.remove(BT_ROLES_CONF)
+    else:
+        os.makedirs(os.path.dirname(BT_ROLES_CONF), exist_ok=True)
+        with open(BT_ROLES_CONF, 'w') as f:
+            f.write(BT_ROLES_NO_CALLS)
+    headsets = [c.address for c in cards() if c.bt and c.address]
+    run(['systemctl', '--user', 'restart', 'wireplumber'], timeout=20)
+    time.sleep(3)
+    for address in headsets:
+        run(['bluetoothctl', 'disconnect', address], timeout=10)
         time.sleep(2)
-        run(['bluetoothctl', 'connect', c.address], timeout=20)
+        run(['bluetoothctl', 'connect', address], timeout=20)
 
 
 def fix_default_mic(g):

@@ -24,6 +24,14 @@ fi
 say "Removing the app"
 rm -rf "$DEST" "$HOME/.local/state/sound-panel" "$HOME/.cache/sound-panel"
 rm -f "$HOME/.local/share/applications/$APP_ID.desktop"
+
+# Bluetooth call mode (headset mics), if the app had switched it off.
+BT_CONF="$HOME/.config/wireplumber/wireplumber.conf.d/60-sound-panel-bluetooth.conf"
+if [ -f "$BT_CONF" ]; then
+  rm -f "$BT_CONF"
+  systemctl --user restart wireplumber || true
+  echo "Bluetooth headset microphones re-enabled (reconnect your headset to see them)."
+fi
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 
 say "Done."

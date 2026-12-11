@@ -1,11 +1,11 @@
-"""Generates the RNNoise filter-chain config: one smart filter per known mic.
-
-Layout (all WirePlumber *smart filters*, see README "How it works"):
+"""Generates the RNNoise filter-chain config (WirePlumber *smart filters*).
 
 * ``sp_rnnoise_source``: no fixed target. Wraps whatever mic is currently the
-  default and follows it (switching mics, unplugging, new devices).
-* ``sp_rnnoise_source_<id>``: one per known mic (``filter.smart.target``), so
-  an app that explicitly picks that mic is still routed through RNNoise.
+  default and follows it (switching mics, unplugging, new devices). Always on.
+* Optional, "per-mic" mode: ``sp_rnnoise_source_<id>``, one per known mic
+  (``filter.smart.target``), so an app that explicitly picks a mic in its own
+  settings is still routed through RNNoise. Off by default because each one
+  adds an entry to the desktop's microphone list.
 
 The general filter is ordered after all per-mic ones (``filter.smart.after``):
 otherwise, when a mic is unplugged, its orphaned filter has no target either
@@ -23,6 +23,30 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pwutil as pw  # noqa: E402
 
 KNOWN_MICS = os.path.join(pw.STATE_DIR, 'mics.json')
+SETTINGS = os.path.join(pw.STATE_DIR, 'settings.json')
+
+
+def _settings():
+    try:
+        with open(SETTINGS) as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def per_mic_enabled():
+    return bool(_settings().get('per_mic', False))
+
+
+def set_per_mic(on):
+    """Switch per-mic filters on/off, rewrite the config and apply it."""
+    st = _settings()
+    st['per_mic'] = bool(on)
+    os.makedirs(pw.STATE_DIR, exist_ok=True)
+    with open(SETTINGS, 'w') as f:
+        json.dump(st, f, indent=1)
+    write()
+    pw.run(['systemctl', '--user', 'restart', 'filter-chain'], timeout=15)
 
 
 def _slug(node_name):
@@ -47,7 +71,9 @@ def current_mics(g=None):
 
 
 def missing_mics(g=None):
-    """Connected mics that have no per-mic filter yet."""
+    """Connected mics that have no per-mic filter yet (per-mic mode only)."""
+    if not per_mic_enabled():
+        return {}
     known = known_mics()
     return {k: v for k, v in current_mics(g).items() if k not in known}
 
@@ -109,7 +135,7 @@ def build(mics, values):
             '# tab ("Add filters for new mics") or: python3 filters.py --restart\n'
             'context.modules = [\n')
     text += _module('', 'RNNoise (automatic, leave unselected)', values,
-                    after=[f'{pw.RN_SMART}_{_slug(n)}' for n, _ in per_mic])
+                    after=[f'{pw.RN_SMART}_{_slug(n)}' for n, _ in per_mic] or None)
     for name, label in per_mic:
         text += _module(f'_{_slug(name)}',
                         f'RNNoise · {_clean(label)} (automatic, leave unselected)',
@@ -118,7 +144,8 @@ def build(mics, values):
 
 
 def write(add_current=True):
-    """Write the config for all known mics (plus connected ones). Returns path."""
+    """Write the config (plus per-mic filters for all known and connected
+    mics, in per-mic mode). Returns its path."""
     mics = known_mics()
     if add_current:
         mics.update(current_mics())
@@ -131,15 +158,18 @@ def write(add_current=True):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + '.tmp'
     with open(tmp, 'w') as f:
-        f.write(build(mics, values))
+        f.write(build(mics if per_mic_enabled() else {}, values))
     os.replace(tmp, path)
     return path
 
 
 if __name__ == '__main__':
     print('wrote', write())
-    for name, label in known_mics().items():
-        print(f'  filter for: {label}  ({name})')
+    if per_mic_enabled():
+        for name, label in known_mics().items():
+            print(f'  per-mic filter for: {label}  ({name})')
+    else:
+        print('  one filter that follows the default mic (per-mic filters off)')
     if '--restart' in sys.argv:
         pw.run(['systemctl', '--user', 'restart', 'filter-chain'], timeout=15)
         print('restarted filter-chain')

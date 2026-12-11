@@ -61,15 +61,15 @@ class NoisePage(Adw.Bin):
         self.apps_row = Adw.ActionRow(title='Used by')
         self.apps_row.add_prefix(Gtk.Image(icon_name='application-x-executable-symbolic'))
         top.add(self.apps_row)
-        self.mics_row = Adw.ActionRow(
-            title='Mics with their own filter',
-            subtitle='Apps that pick a specific mic still get it cleaned')
+        self._guard = False
+        self.mics_row = Adw.SwitchRow(title='Also clean mics apps pick directly')
         self.mics_row.add_prefix(Gtk.Image(icon_name='audio-input-microphone-symbolic'))
         self.add_btn = Gtk.Button(label='Add new mics', valign=Gtk.Align.CENTER,
                                   visible=False)
         self.add_btn.add_css_class('suggested-action')
         self.add_btn.connect('clicked', self._add_mics)
         self.mics_row.add_suffix(self.add_btn)
+        self.mics_row.connect('notify::active', self._per_mic_toggled)
         top.add(self.mics_row)
         page.add(top)
 
@@ -269,14 +269,35 @@ class NoisePage(Adw.Bin):
         return False
 
     def _update_mics(self, g, n_filters):
+        per_mic = filters.per_mic_enabled()
         missing = filters.missing_mics(g) if pw.rn_installed() else {}
-        self.mics_row.set_title(f'Mics with their own filter: {n_filters}')
+        if self.mics_row.get_sensitive():
+            self._guard = True
+            self.mics_row.set_active(per_mic)
+            self._guard = False
         if missing:
-            self.mics_row.set_subtitle(GLib.markup_escape_text(
-                'New mic without a filter: ' + ', '.join(missing.values())))
+            sub = 'New mic without its own filter: ' + ', '.join(missing.values())
+        elif per_mic:
+            sub = (f'On for {n_filters} mic(s). Each adds an “RNNoise · …” '
+                   'entry to your desktop’s microphone list.')
         else:
-            self.mics_row.set_subtitle('Apps that pick a specific mic still get it cleaned')
+            sub = ('Off: apps set to “Default” are cleaned; an app set to a '
+                   'specific mic in its own settings gets the raw mic. '
+                   'On adds one “RNNoise · …” entry per mic to your desktop’s list.')
+        self.mics_row.set_subtitle(GLib.markup_escape_text(sub))
         self.add_btn.set_visible(bool(missing))
+
+    def _per_mic_toggled(self, *_):
+        if self._guard:
+            return
+        on = self.mics_row.get_active()
+        self.mics_row.set_sensitive(False)
+
+        def work():
+            filters.set_per_mic(on)
+            time.sleep(1.5)
+            GLib.idle_add(self.mics_row.set_sensitive, True)
+        threading.Thread(target=work, daemon=True).start()
 
     def _add_mics(self, *_):
         self.add_btn.set_sensitive(False)

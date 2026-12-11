@@ -235,8 +235,8 @@ class QuickSwitches(Adw.PreferencesGroup):
                 if c.bt:
                     entries.append((
                         'btmic', f'{c.label} microphone',
-                        'Off keeps Bluetooth headphones in high-quality sound. '
-                        'Switching reconnects them (a few seconds of silence).',
+                        'Off keeps Bluetooth headphones in high-quality sound and '
+                        'removes their call mode. Switching pauses sound a few seconds.',
                         'audio-input-microphone-symbolic',
                         lambda on: pw.set_bt_mics(on), bt_mics))
         sig = [e[0] for e in entries]
