@@ -1,122 +1,272 @@
-# Sound Panel
+<h1 align="center">Sound Panel</h1>
 
-A small GNOME-style sound app for Linux desktops running **PipeWire**, with
-system-wide **RNNoise** microphone noise cancelling that every app gets
-automatically.
+<p align="center">
+  <b>Noise cancelling for your microphone on Linux, in every app, plus a simple per-app volume mixer.</b><br>
+  Free and open source. Runs offline on your own computer. For PipeWire desktops (Ubuntu, Fedora, Debian, Arch and more).
+</p>
 
-- **Volume tab**: output and microphone pickers, a slider for every app that
-  is playing, which apps are using the mic (and whether they get noise
-  cancelling), and the volume each app will *start* at next time. That last
-  one answers "why is this app always quiet?"
-- **Quick switches**: turn noise cancelling, or any device's output or mic,
-  off and back on with one click. Good for tracking down "which device is
-  doing this?" problems.
-- **Noise Cancelling tab**: on/off, live level meters (your mic next to what
-  apps hear), presets and sliders that apply instantly, and a 6-second
-  "hear the difference" recording.
+<p align="center">
+  <img src="docs/screenshots/volume-light.png" width="48%" alt="Sound Panel volume mixer: quick switches, output and microphone, per-app volume, apps using the microphone">
+  &nbsp;
+  <img src="docs/screenshots/noise-dark.png" width="48%" alt="Sound Panel noise cancelling tab: live mic meters, presets and RNNoise settings">
+</p>
 
-Noise cancelling runs locally on your CPU (a few percent of one core), adds
-about 10 ms of delay, and nothing leaves your computer.
+---
 
-## How noise cancelling reaches every app
+## What it does
 
-The installer creates WirePlumber
-[smart filters](https://pipewire.pages.freedesktop.org/wireplumber/policies/smart_filters.html)
-running the RNNoise plugin:
+**Removes background noise from your microphone.** Keyboard clicks, fans,
+traffic, people talking in the next room, a TV: Sound Panel filters them out
+before any app hears your mic. It works in **every app at once**: video calls
+(Zoom, Google Meet, Microsoft Teams, Discord, Slack, WhatsApp), voice notes,
+dictation, recording and streaming apps, browsers. You set it up once and
+don't configure each app.
 
-| Filter | Purpose |
+**Shows every app's volume in one place.** Ever wondered why one app is
+always quiet? Linux remembers a separate volume for every app. Sound Panel
+shows them all, including the volume an app will *start* at next time, and
+warns you about the quiet ones.
+
+**Lets you switch devices off with one click.** Turn off a headset's speaker,
+a Bluetooth headset's microphone, or noise cancelling itself, to find out
+which device is causing a problem. Switch it back on just as easily.
+
+It uses **[RNNoise](https://github.com/xiph/rnnoise)**, a small open-source
+AI model made for exactly this. It runs on your own processor (a few percent
+of one core), adds about 10 milliseconds of delay, and **nothing is sent to
+the internet**: a free, private alternative to paid noise-cancelling apps.
+
+## Who it's for
+
+- **Anyone on calls from Linux** who is tired of hearing "you have some
+  background noise".
+- **Remote workers, students and teachers** in shared or noisy rooms.
+- **Podcasters, streamers and people who record voice notes or dictate**,
+  who want a cleaner voice without extra hardware.
+- **People with a cheap or built-in microphone**, which picks up the room
+  more than your voice.
+- **Anyone confused by Linux sound settings**: the volume mixer explains in
+  plain words what is happening and what to change.
+
+You don't need to know anything about PipeWire. Install it, and noise
+cancelling is on.
+
+## Screenshots
+
+| Volume tab (light) | Noise Cancelling tab (light) |
 |---|---|
-| `RNNoise (automatic)` | No fixed mic: wraps whatever mic is currently the default and follows it when you switch mics or unplug a headset. |
-| `RNNoise · <mic> (automatic)`, one per mic | Bound to that mic, so an app that explicitly picks it is still routed through RNNoise. |
+| ![Volume tab: per-app volume, devices, quick switches](docs/screenshots/volume-light.png) | ![Noise Cancelling tab: live meters, presets, sliders](docs/screenshots/noise-light.png) |
 
-So it does not matter whether an app records from "Default", from a specific
-mic, or (by accident) from one of the RNNoise entries. `tests/routing_matrix.py`
-checks 44 combinations of app type (PipeWire, PulseAudio and ALSA apps), mic
-choice and situation (default changed, RNNoise picked as default, mic
-unplugged).
+| Volume tab (dark) | Noise Cancelling tab (dark) |
+|---|---|
+| ![Volume tab in dark mode](docs/screenshots/volume-dark.png) | ![Noise Cancelling tab in dark mode](docs/screenshots/noise-dark.png) |
 
-The RNNoise entries appear in your desktop's input list, because hiding them
-makes PulseAudio-based apps (most browsers and desktop apps) unable to record.
-**Leave a real mic selected there.** If an RNNoise entry is picked as the
-system default anyway, the Sound app switches back to a real mic.
+<sub>Screenshots use made-up demo devices and apps (`tools/screenshots.py`).</sub>
 
-Bought a new headset? Open the Noise Cancelling tab and press
-**Add new mics** to give it its own filter. (It is cleaned as the default mic
-even before that.)
+## Features
 
-## Requirements
+**Noise Cancelling tab**
+- One switch to turn noise cancelling on or off for the whole computer.
+- **Live meters**: what your mic hears next to what apps hear. When you stop
+  talking, the second bar drops to zero while the first still shows the room.
+- **Presets** (Gentle, Balanced, Strong) and sliders that apply instantly,
+  while you talk.
+- **Hear the difference**: records 6 seconds before and after cleaning.
+- Shows which mic is being cleaned and which apps are using it.
 
-- PipeWire with **WirePlumber 0.5+** and PipeWire's `filter-chain.service`
-  (ships with PipeWire; on Debian/Ubuntu it is in `pipewire-bin`)
-- Python 3 with GTK 4 and libadwaita 1.6+:
-  - Debian/Ubuntu: `sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1`
-  - Fedora: `sudo dnf install python3-gobject gtk4 libadwaita`
-  - Arch: `sudo pacman -S python-gobject gtk4 libadwaita`
-- x86-64 (the upstream RNNoise plugin release is x86-64 only)
+**Volume tab**
+- Choose your speakers/headphones and your microphone.
+- A volume slider for every app that is playing sound.
+- Which apps are using your microphone, and whether each one is getting the
+  noise-cancelled sound.
+- **Remembered app volumes**: the level each app starts at, so you can spot
+  why an app is always quiet.
+- **Quick switches**: turn any device's output or microphone off and on.
 
-Tested on Ubuntu 26.04 (PipeWire 1.6, WirePlumber 0.5.13, GNOME, Wayland).
+## Supported systems
+
+Sound Panel needs a Linux desktop that uses **PipeWire** with
+**WirePlumber 0.5 or newer**, and **GTK 4 with libadwaita 1.6 or newer** for
+the window. Most current distributions qualify:
+
+| System | Works? | Notes |
+|---|---|---|
+| **Ubuntu 26.04 LTS** | ✅ Yes | Tested. Also Ubuntu 24.10 – 25.10 |
+| **Debian 13 "trixie"** and newer | ✅ Yes | |
+| **Fedora 41** and newer | ✅ Yes | |
+| **Arch Linux** | ✅ Yes | |
+| **openSUSE Tumbleweed** | ✅ Yes | |
+| Other distros with WirePlumber 0.5+ and libadwaita 1.6+ | ✅ Should work | Check with `wireplumber --version` |
+| Ubuntu 24.04 LTS, Linux Mint 22 | ❌ Not yet | WirePlumber 0.4 and libadwaita 1.5 are too old |
+| Debian 12 "bookworm" | ❌ No | libadwaita 1.2 is too old |
+
+The installer checks your versions and tells you if something is missing.
+
+It's built for **GNOME** and looks at home there. It also runs on KDE
+Plasma, Cinnamon, Xfce and other desktops, and noise cancelling itself works
+on any desktop because it lives inside PipeWire. Requires an x86-64 (Intel or
+AMD) computer.
+
+Tested on Ubuntu 26.04 (PipeWire 1.6, WirePlumber 0.5.13, GNOME on Wayland).
+Reports from other systems are welcome: open an issue.
 
 ## Install
+
+**1. Install the requirements** (one time):
+
+```sh
+# Ubuntu / Debian
+sudo apt install git python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
+# Fedora
+sudo dnf install git python3-gobject gtk4 libadwaita
+# Arch
+sudo pacman -S git python-gobject gtk4 libadwaita
+```
+
+**2. Install Sound Panel:**
 
 ```sh
 git clone https://github.com/DrKamsheh/pipewire-sound-panel
 cd pipewire-sound-panel
-./install.sh            # or: ./install.sh --no-noise-cancelling
+./install.sh
 ```
 
-Everything is installed under your home directory; no root needed. Open
-**Sound** from your app launcher. Right-clicking its dock icon offers
-"Noise Cancelling" as a shortcut.
+That's it. Open **Sound** from your app launcher. Noise cancelling is already
+on for every app. Everything is installed in your home folder; no admin
+password is needed for this step.
 
-Uninstall with `./uninstall.sh`.
+- App only, without noise cancelling: `./install.sh --no-noise-cancelling`
+- Uninstall: `./uninstall.sh`
+
+## How it works
+
+Sound Panel sets up **RNNoise filters inside PipeWire**, the system that
+carries all sound on modern Linux desktops. Each filter sits between a
+microphone and the apps, so apps only ever receive the cleaned sound:
+
+```
+ microphone ──► RNNoise filter ──► every app (calls, browser, recorder…)
+```
+
+There is one filter for each microphone plus one that follows whichever mic
+is your current default. So noise cancelling keeps working when an app picks
+a specific mic, when you switch mics, and when you unplug a headset. The
+filters use WirePlumber's
+[smart filters](https://pipewire.pages.freedesktop.org/wireplumber/policies/smart_filters.html)
+feature.
+
+`tests/routing_matrix.py` checks 44 combinations of app type, mic choice and
+situation, and confirms each app gets the cleaned sound of the mic it
+asked for.
+
+<details>
+<summary>Details for the curious</summary>
+
+- Filters run in PipeWire's own `filter-chain` service, configured in
+  `~/.config/pipewire/filter-chain.conf.d/60-sound-panel-rnnoise.conf`
+  (generated by `sound_panel/filters.py`; don't edit by hand).
+- The general filter is ordered after the per-mic ones
+  (`filter.smart.after`): when a mic is unplugged, its filter loses its
+  target, and WirePlumber would otherwise chain the general filter onto it
+  and record silence.
+- The filters are listed in your desktop's microphone menu as
+  "RNNoise … (automatic, leave unselected)". Hiding them makes apps that use
+  the PulseAudio API (most browsers and desktop apps) fail to record, so
+  they stay visible. Keep a real mic selected there; if an RNNoise entry is
+  picked anyway, the app switches back to a real mic.
+- Got a new headset? It's cleaned as the default mic right away. Press
+  **Add new mics** in the Noise Cancelling tab to give it its own filter too.
+
+</details>
+
+## FAQ
+
+**How do I remove background noise from my microphone on Linux?**
+Install Sound Panel (above). Noise cancelling is on as soon as it's
+installed, for every app. Use the Noise Cancelling tab to make it stronger
+or gentler.
+
+**Is this a free Krisp alternative for Linux?**
+It solves the same problem, removing background noise from your mic in real
+time for every app, for free, offline and open source. It is not affiliated
+with Krisp.
+
+**Does it work with Zoom, Google Meet, Teams, Discord, OBS or my browser?**
+It works with any app that records through PipeWire, PulseAudio or ALSA,
+which covers practically all Linux apps (including those). Leave the app's
+microphone setting on "Default", or pick your real mic; both get the cleaned
+sound. If the app has its own noise suppression too, you can usually turn
+that off.
+
+**Does it work with Bluetooth headsets?**
+Yes. Note that using a Bluetooth headset's *microphone* switches it to a
+lower-quality call mode (a Bluetooth limitation). The Quick switches let you
+turn the headset mic off so the headphones always stay in high-quality mode,
+and use a different mic for your voice.
+
+**Will it slow down my computer or add delay?**
+No noticeable effect: about 3% of one processor core while recording and
+about 10 ms of delay. Filters only run while an app is actually using the
+mic.
+
+**Does it send my voice anywhere?**
+No. Everything runs locally; it works without an internet connection.
+
+**Why is one app always so quiet?**
+Linux remembers a separate volume for each app, and sometimes it gets saved
+low. Open the Volume tab: low ones are flagged. Play something in that app
+and raise its slider; the new level is remembered.
+
+**How do I turn it off or uninstall it?**
+Flip the switch in the app to turn noise cancelling off. To remove
+everything, run `./uninstall.sh`.
 
 ## Troubleshooting tips
 
-Lessons from building this, in case they save you an afternoon:
-
-- **Distant noise gets picked up loudly / volume pumps.** Many cheap USB
-  headsets have hardware *Auto Gain Control*. Check with
-  `amixer -c <card> contents` and turn it off with
-  `amixer -c <card> sset 'Auto Gain Control' off`; then save with
-  `sudo alsactl store`, or it comes back when replugged.
-- **Bluetooth headphones suddenly sound mono and muffled.** Something
-  recorded from their mic, which switches them to the low-quality headset
-  (call) profile. Turn the headset's microphone off in Quick switches: they
-  then stay in high-quality mode (this sets WirePlumber's
-  `bluetooth.autoswitch-to-headset-profile` to false and reconnects them).
-- **Chromium-based apps keep changing your mic volume.** Chromium's WebRTC
-  auto-gain does that. Start the app with
+- **Your mic picks up far-away noise loudly, or your volume "pumps".**
+  Many cheap USB headsets have hardware *Auto Gain Control*. Check with
+  `amixer -c <card> contents`, turn it off with
+  `amixer -c <card> sset 'Auto Gain Control' off`, then
+  `sudo alsactl store` so it stays off when you replug the headset.
+- **Bluetooth headphones suddenly sound muffled and mono.** Something used
+  their mic, which switches them to call mode. Turn their microphone off in
+  Quick switches.
+- **A Chromium-based app keeps changing your mic volume.** Start it with
+  `--disable-features=WebRtcAllowInputVolumeAdjustment` (Chrome/Electron
+  apps) or with the environment variable
   `QTWEBENGINE_CHROMIUM_FLAGS=--disable-features=WebRtcAllowInputVolumeAdjustment`
-  (Qt WebEngine apps) or `--disable-features=WebRtcAllowInputVolumeAdjustment`
-  (Chrome/Electron).
-- **An app records only silence.** Look at "Remembered app volumes" in the
-  Volume tab and at `~/.local/state/wireplumber/stream-properties`: WirePlumber
-  restores each app's last volume, and a saved 0 keeps it silent. Some mixer
-  apps can set new recording streams to 0; close them and restart the app.
+  (Qt WebEngine apps).
+- **An app records only silence.** Check "Remembered app volumes" and
+  "Apps using the microphone" in the Volume tab. A volume saved at 0 keeps
+  an app silent; restart the app after fixing it.
 
-## Tests
+## Development
 
 ```sh
-python3 tests/routing_matrix.py   # needs 2+ mics; close the Sound app first
+python3 sound_panel/sound.py          # run from the source tree
+python3 tests/routing_matrix.py       # routing test (needs 2+ mics; close the app first)
+python3 tools/screenshots.py          # regenerate the README screenshots (demo data)
 ```
 
-It changes your default mic and briefly switches one device off, then
-restores both.
+Contributions and bug reports are welcome.
 
 ## Credits and licenses
 
-Sound Panel itself is MIT-licensed (see [LICENSE](LICENSE)). It does **not**
-include third-party code or binaries; it uses:
+Sound Panel is MIT-licensed (see [LICENSE](LICENSE)). It does **not** include
+any third-party code or binaries. It uses:
 
 - **[RNNoise](https://github.com/xiph/rnnoise)** by Jean-Marc Valin / Xiph.Org
-  (BSD-3-Clause): the noise suppression algorithm.
+  (BSD-3-Clause), the noise suppression algorithm.
 - **[noise-suppression-for-voice](https://github.com/werman/noise-suppression-for-voice)**
-  by werman (GPL-3.0): the LADSPA plugin that runs RNNoise. `install.sh`
-  downloads its official v1.22 release from GitHub, verifies the SHA-256 and
-  installs it to `~/.local/lib/ladspa/`. It is not redistributed here and is
-  loaded by PipeWire, not linked into Sound Panel.
+  by werman (GPL-3.0), the plugin that runs RNNoise. `install.sh` downloads
+  its official v1.22 release from GitHub, checks its SHA-256 checksum and
+  installs it to `~/.local/lib/ladspa/`. It is not redistributed in this
+  repository; PipeWire loads it, and it is not linked into Sound Panel.
 - **PipeWire**, **WirePlumber** (MIT), **GTK 4** and **libadwaita** (LGPL)
   as system dependencies.
 
-Not affiliated with or endorsed by the PipeWire, GNOME or RNNoise projects or
-any hardware maker. Product names are used only to describe compatibility.
+Not affiliated with or endorsed by the PipeWire, GNOME, RNNoise or Krisp
+projects, or by any app or hardware maker named here. Names are used only to
+describe compatibility.
+
+<sub>Keywords: Linux noise cancelling microphone, noise suppression, remove background noise from mic, RNNoise GUI, PipeWire noise cancellation, Ubuntu microphone noise, Fedora mic noise, per-app volume control, Linux volume mixer, Krisp alternative for Linux, Zoom / Discord / Teams background noise on Linux.</sub>
