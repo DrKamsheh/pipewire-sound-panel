@@ -8,7 +8,7 @@
 <p align="center">
   <img src="docs/screenshots/volume-light.png" width="48%" alt="Sound Panel volume mixer: quick switches, output and microphone, per-app volume, apps using the microphone">
   &nbsp;
-  <img src="docs/screenshots/noise-dark.png" width="48%" alt="Sound Panel noise cancelling tab: live mic meters, presets and RNNoise settings">
+  <img src="docs/screenshots/noise-dark.png" width="48%" alt="Sound Panel noise cancelling tab: strength (RNNoise or DeepFilterNet), live mic meters, test recording">
 </p>
 
 ---
@@ -31,10 +31,17 @@ warns you about the quiet ones.
 a Bluetooth headset's microphone, or noise cancelling itself, to find out
 which device is causing a problem. Switch it back on just as easily.
 
-It uses **[RNNoise](https://github.com/xiph/rnnoise)**, a small open-source
-AI model made for exactly this. It runs on your own processor (a few percent
-of one core), adds about 10 milliseconds of delay, and **nothing is sent to
-the internet**: a free, private alternative to paid noise-cancelling apps.
+It uses open-source AI models made for exactly this, with two strengths:
+
+- **Standard ([RNNoise](https://github.com/xiph/rnnoise))**: very light
+  (a few percent of one core, ~10 ms delay). Great in rooms and offices.
+- **Strong ([DeepFilterNet](https://github.com/Rikorose/DeepFilterNet))**:
+  much better in loud noise such as streets and traffic, and keeps your voice
+  natural where RNNoise starts to sound robotic. Heavier (roughly half to two
+  thirds of one core while recording, ~40 ms delay). Optional.
+
+Both run on your own processor and **nothing is sent to the internet**: a
+free, private alternative to paid noise-cancelling apps.
 
 ## Who it's for
 
@@ -67,10 +74,12 @@ cancelling is on.
 
 **Noise Cancelling tab**
 - One switch to turn noise cancelling on or off for the whole computer.
+- **Strength**: Standard (RNNoise) or Strong (DeepFilterNet), switchable any
+  time.
 - **Live meters**: what your mic hears next to what apps hear. When you stop
   talking, the second bar drops to zero while the first still shows the room.
-- **Presets** (Gentle, Balanced, Strong) and sliders that apply instantly,
-  while you talk.
+- For Standard: **presets** (Gentle, Balanced, Strong) and sliders that
+  apply instantly, while you talk.
 - **Hear the difference**: records 6 seconds before and after cleaning.
 - Shows which mic is being cleaned and which apps are using it.
 
@@ -135,18 +144,25 @@ That's it. Open **Sound** from your app launcher. Noise cancelling is already
 on for every app. Everything is installed in your home folder; no admin
 password is needed for this step.
 
+- With the **Strong** engine too (recommended for noisy places):
+  `./install.sh --with-deepfilternet`
 - App only, without noise cancelling: `./install.sh --no-noise-cancelling`
 - Uninstall: `./uninstall.sh`
 
 ## How it works
 
-Sound Panel sets up **RNNoise filters inside PipeWire**, the system that
-carries all sound on modern Linux desktops. Each filter sits between a
+Sound Panel sets up **noise-cancelling filters inside PipeWire**, the system
+that carries all sound on modern Linux desktops. Each filter sits between a
 microphone and the apps, so apps only ever receive the cleaned sound:
 
 ```
- microphone ──► RNNoise filter ──► every app (calls, browser, recorder…)
+ microphone ──► front mics ──► RNNoise or DeepFilterNet ──► every app
 ```
+
+Laptops often have a 4-mic array: two mics facing you and two elsewhere.
+Linux averages all four; Sound Panel's filter uses only the front pair, which
+in our tests sounded clearer, because the rear mics mostly add noise. Headsets
+and other mono or stereo mics pass through unchanged.
 
 By default there is **one filter that follows whichever mic is your current
 default**, so noise cancelling keeps working when you switch mics or unplug a
@@ -209,9 +225,10 @@ headphones microphone** in Quick switches removes that call mode (and its
 high-quality sound while you use another mic for your voice.
 
 **Will it slow down my computer or add delay?**
-No noticeable effect: about 3% of one processor core while recording and
-about 10 ms of delay. Filters only run while an app is actually using the
-mic.
+With Standard: about 3% of one processor core while recording and about
+10 ms of delay. With Strong: roughly half to two thirds of one core and about
+40 ms of delay (fine for calls). Either way, filters only run while an app is
+actually using the mic; with nothing recording they use no CPU.
 
 **Does it send my voice anywhere?**
 No. Everything runs locally; it works without an internet connection.
@@ -266,11 +283,15 @@ any third-party code or binaries. It uses:
   its official v1.22 release from GitHub, checks its SHA-256 checksum and
   installs it to `~/.local/lib/ladspa/`. It is not redistributed in this
   repository; PipeWire loads it, and it is not linked into Sound Panel.
+- **[DeepFilterNet](https://github.com/Rikorose/DeepFilterNet)** by Hendrik
+  Schröter (MIT / Apache-2.0), the optional Strong engine. With
+  `--with-deepfilternet`, `install.sh` downloads its official v0.5.6 LADSPA
+  release from GitHub and checks its SHA-256 checksum. Not redistributed here.
 - **PipeWire**, **WirePlumber** (MIT), **GTK 4** and **libadwaita** (LGPL)
   as system dependencies.
 
-Not affiliated with or endorsed by the PipeWire, GNOME, RNNoise or Krisp
+Not affiliated with or endorsed by the PipeWire, GNOME, RNNoise, DeepFilterNet or Krisp
 projects, or by any app or hardware maker named here. Names are used only to
 describe compatibility.
 
-<sub>Keywords: Linux noise cancelling microphone, noise suppression, remove background noise from mic, RNNoise GUI, PipeWire noise cancellation, Ubuntu microphone noise, Fedora mic noise, per-app volume control, Linux volume mixer, Krisp alternative for Linux, Zoom / Discord / Teams background noise on Linux.</sub>
+<sub>Keywords: Linux noise cancelling microphone, noise suppression, remove background noise from mic, RNNoise GUI, DeepFilterNet Linux, PipeWire noise cancellation, Ubuntu microphone noise, Fedora mic noise, per-app volume control, Linux volume mixer, Krisp alternative for Linux, Zoom / Discord / Teams background noise on Linux.</sub>

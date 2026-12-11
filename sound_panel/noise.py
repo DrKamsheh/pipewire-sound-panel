@@ -52,9 +52,18 @@ class NoisePage(Adw.Bin):
         top = Adw.PreferencesGroup()
         self.switch = Adw.SwitchRow(
             title='Noise cancelling',
-            subtitle='Cleans the default mic for every app (RNNoise, runs offline)')
+            subtitle='Cleans the default mic for every app (runs offline)')
         self.switch.connect('notify::active', self._toggled)
         top.add(self.switch)
+        self._engines = list(filters.ENGINES)
+        self.engine_row = Adw.ComboRow(
+            title='Strength',
+            model=Gtk.StringList.new([filters.ENGINES[e] for e in self._engines]))
+        self.engine_row.add_prefix(Gtk.Image(icon_name='preferences-system-symbolic'))
+        self.engine_row.set_selected(self._engines.index(filters.engine()))
+        self.engine_row.set_sensitive(pw.dfn_installed())
+        self.engine_row.connect('notify::selected', self._engine_changed)
+        top.add(self.engine_row)
         self.mic_row = Adw.ActionRow(title='Cleaning')
         self.mic_row.add_prefix(Gtk.Image(icon_name='audio-input-microphone-symbolic'))
         top.add(self.mic_row)
@@ -88,7 +97,7 @@ class NoisePage(Adw.Bin):
         page.add(live)
 
         # --- settings -------------------------------------------------------
-        sets = Adw.PreferencesGroup(
+        sets = self.sets = Adw.PreferencesGroup(
             title='Settings', description='Changes apply instantly and are kept after a restart.')
         preset_row = Adw.ActionRow(title='Preset')
         box = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
@@ -122,6 +131,8 @@ class NoisePage(Adw.Bin):
         sets.add(reset)
         self.sets_group = sets
         page.add(sets)
+        self.engine_row.set_subtitle(self._engine_subtitle())
+        sets.set_visible(filters.engine() == 'rnnoise')
 
         # --- A/B test ---------------------------------------------------------
         test = Adw.PreferencesGroup(
@@ -278,14 +289,43 @@ class NoisePage(Adw.Bin):
         if missing:
             sub = 'New mic without its own filter: ' + ', '.join(missing.values())
         elif per_mic:
-            sub = (f'On for {n_filters} mic(s). Each adds an “RNNoise · …” '
+            sub = (f'On for {n_filters} mic(s). Each adds an “Noise cancelling · …” '
                    'entry to your desktop’s microphone list.')
         else:
             sub = ('Off: apps set to “Default” are cleaned; an app set to a '
                    'specific mic in its own settings gets the raw mic. '
-                   'On adds one “RNNoise · …” entry per mic to your desktop’s list.')
+                   'On adds one “Noise cancelling · …” entry per mic to your desktop’s list.')
         self.mics_row.set_subtitle(GLib.markup_escape_text(sub))
         self.add_btn.set_visible(bool(missing))
+
+    def _engine_subtitle(self):
+        if not pw.dfn_installed():
+            return ('Standard only. For the Strong engine (best on noisy '
+                    'streets), run ./install.sh --with-deepfilternet')
+        if filters.engine() == 'deepfilter':
+            return ('Strong (DeepFilterNet): best on noisy streets, keeps your voice '
+                    'natural. Uses more CPU; adds ~40 ms delay')
+        return 'Standard (RNNoise): very light on CPU. Strong works better in loud noise'
+
+    def _engine_changed(self, *_):
+        name = self._engines[self.engine_row.get_selected()]
+        if name == filters.engine():
+            return
+        self.engine_row.set_sensitive(False)
+
+        def work():
+            filters.set_engine(name)
+            time.sleep(1.5)
+            GLib.idle_add(self._engine_applied)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _engine_applied(self):
+        self.engine_row.set_sensitive(pw.dfn_installed())
+        self.engine_row.set_subtitle(self._engine_subtitle())
+        self.sets.set_visible(filters.engine() == 'rnnoise')
+        self.toast.add_toast(Adw.Toast(
+            title=f'Noise cancelling: {filters.ENGINES[filters.engine()]}', timeout=3))
+        self.refresh()
 
     def _per_mic_toggled(self, *_):
         if self._guard:

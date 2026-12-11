@@ -16,6 +16,13 @@ RN_CONF = os.path.expanduser(
     '~/.config/pipewire/filter-chain.conf.d/60-sound-panel-rnnoise.conf')
 RN_CONF_OFF = RN_CONF + '.disabled'
 PLUGIN = os.path.expanduser('~/.local/lib/ladspa/librnnoise_ladspa.so')
+# Optional "Strong" engine (install.sh --with-deepfilternet).
+DFN_PLUGIN = os.path.expanduser('~/.local/lib/ladspa/libdeep_filter_ladspa.so')
+DFN_ATTENUATION = 99.0   # 100 would mean "pass through unchanged"
+
+
+def dfn_installed():
+    return os.path.exists(DFN_PLUGIN)
 STATE_DIR = os.path.expanduser('~/.local/state/sound-panel')
 # Node names. The general filter has no suffix; per-mic filters add "_<id>".
 RN_IN = 'sp_rnnoise_capture'   # filter's capture side (eats the real mic)

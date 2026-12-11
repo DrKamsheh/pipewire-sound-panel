@@ -20,6 +20,10 @@ if [ -f "$DEST/.installed-plugin" ]; then
   say "Removing the RNNoise plugin this installer downloaded"
   rm -f "$HOME/.local/lib/ladspa/librnnoise_ladspa.so"
 fi
+if [ -f "$DEST/.installed-dfn" ]; then
+  say "Removing the DeepFilterNet plugin this installer downloaded"
+  rm -f "$HOME/.local/lib/ladspa/libdeep_filter_ladspa.so"
+fi
 
 say "Removing the app"
 rm -rf "$DEST" "$HOME/.local/state/sound-panel" "$HOME/.cache/sound-panel"

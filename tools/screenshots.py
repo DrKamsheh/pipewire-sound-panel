@@ -151,12 +151,15 @@ pw.run = fake_run
 pw.LevelMeter = FakeMeter
 pw.STATE_FILE = state.name
 pw.rn_installed = lambda: True
+pw.dfn_installed = lambda: True
 pw.rn_enabled = lambda: True
 pw.rn_conf_values = lambda: dict(pw.RN_DEFAULTS)
 pw.spawn = lambda args: None
 
 import filters  # noqa: E402
 filters.missing_mics = lambda g=None: {}
+filters.engine = lambda: 'deepfilter'
+filters.per_mic_enabled = lambda: False
 from sound import SoundWindow  # noqa: E402
 
 SHOTS = {  # file: (tab, dark)
