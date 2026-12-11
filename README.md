@@ -276,6 +276,7 @@ everything, run `./uninstall.sh`.
 ```sh
 python3 sound_panel/sound.py          # run from the source tree
 python3 tests/routing_matrix.py       # routing test (needs 2+ mics; close the app first)
+python3 tests/hotplug.py "Headset"    # unplug/replug a headset while apps record
 python3 tools/screenshots.py          # regenerate the README screenshots (demo data)
 ```
 

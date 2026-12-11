@@ -50,27 +50,40 @@ def filter_chain_pid():
                  'filter-chain']).strip()
 
 
-def capture_node():
-    """id of the general (default-following) filter's capture node."""
+def capture_node(mic):
+    """(id of the general filter's capture node, channel count of `mic`)."""
     try:
         objs = json.loads(_out(['pw-dump']) or '[]')
     except json.JSONDecodeError:
-        return None
+        return None, None
+    nid = channels = None
     for o in objs:
         props = (o.get('info') or {}).get('props') or {}
         if props.get('node.name') == pw.RN_IN:
-            return o['id']
-    return None
+            nid = o['id']
+        elif props.get('node.name') == mic:
+            try:
+                channels = int(props.get('audio.channels', 0)) or None
+            except ValueError:
+                pass
+    return nid, channels
 
 
-def wanted(engine, mic):
-    node, defaults = ENGINE_CONTROLS[engine]
-    tuning = filters._settings().get('mic_tuning', {}).get(engine, {}).get(mic, {})
-    return node, {k: float(tuning.get(k, v)) for k, v in defaults.items()}
+def wanted(engine, mic, channels):
+    """{"node:control": value} for the filter, for this mic."""
+    # Front end (see filters.py): the filter takes FL+FR, linked by position.
+    # A mono mic only reaches FL, so use it at full level instead of half.
+    mono = channels == 1
+    values = {'front:Gain 1': 1.0 if mono else 0.5, 'front:Gain 2': 0.0 if mono else 0.5}
+    if engine in ENGINE_CONTROLS:
+        node, defaults = ENGINE_CONTROLS[engine]
+        tuning = filters._settings().get('mic_tuning', {}).get(engine, {}).get(mic, {})
+        values.update({f'{node}:{k}': float(tuning.get(k, v)) for k, v in defaults.items()})
+    return values
 
 
-def apply(node_id, node, values):
-    params = ' '.join(f'"{node}:{k}" {v}' for k, v in values.items())
+def apply(node_id, values):
+    params = ' '.join(f'"{k}" {v}' for k, v in values.items())
     _out(['pw-cli', 'set-param', str(node_id), 'Props', f'{{ params = [ {params} ] }}'])
 
 
@@ -134,14 +147,14 @@ def main():
     reapply_at = 0.0   # a just-(re)started filter may reset its controls once
     while True:
         engine = filters.engine()
-        if engine in ENGINE_CONTROLS and pw.rn_enabled():
+        if pw.rn_enabled():
             state = (engine, default_mic(), filter_chain_pid(),
                      os.path.getmtime(filters.SETTINGS) if os.path.exists(filters.SETTINGS) else 0)
             if (state != last or (reapply_at and time.time() >= reapply_at)) and state[1]:
-                nid = capture_node()
+                nid, channels = capture_node(state[1])
                 if nid is not None:
-                    node, values = wanted(engine, state[1])
-                    apply(nid, node, values)
+                    values = wanted(engine, state[1], channels)
+                    apply(nid, values)
                     print(f'{state[1]}: {values}', flush=True)
                     if last is None or state[2] != last[2]:
                         reapply_at = time.time() + 5     # filter (re)started

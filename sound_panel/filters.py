@@ -156,20 +156,25 @@ def _module(suffix, label, values, target=None, after=None):
         nodes = [
           # Front end: use the front pair (FL+FR) only. Laptop mic arrays put
           # 2 mics facing the user and 2 elsewhere; the rear ones mostly add
-          # noise. Mono/stereo mics are upmixed to FL+FR, so they pass as is.
+          # noise. Ports are linked by position (stream.dont-remix), so a
+          # 4-mic array's rear pair is simply not connected.
           {{ type = builtin name = front label = mixer
-            control = {{ "Gain 1" = 0.5 "Gain 2" = 0.5 "Gain 3" = 0.0 "Gain 4" = 0.0 }} }}
+            control = {{ "Gain 1" = 0.5 "Gain 2" = 0.5 }} }}
 {cleaner}
         ]
         links = [ {{ output = "front:Out" input = "{cleaner_in}" }} ]
-        inputs  = [ "front:In 1" "front:In 2" "front:In 3" "front:In 4" ]
+        inputs  = [ "front:In 1" "front:In 2" ]
         outputs = [ "{cleaner_out}" ]
       }}
       capture.props = {{
         node.name    = "{pw.RN_IN}{suffix}"
         node.passive = true
-        audio.channels = 4
-        audio.position = [ FL FR RL RR ]{latency}
+        # 2 channels, not 4: with a 4-channel input WirePlumber could not
+        # re-link the filter from a mono headset back to a 4-mic array after
+        # an unplug ("wrong ports"), leaving apps silent.
+        audio.channels = 2
+        audio.position = [ FL FR ]
+        stream.dont-remix = true{latency}
         # Internal: desktops (e.g. GNOME's mic privacy icon) otherwise count
         # this always-present stream as an app recording, and show the mic
         # as in use all the time.
