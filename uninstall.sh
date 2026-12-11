@@ -29,6 +29,13 @@ say "Removing the app"
 rm -rf "$DEST" "$HOME/.local/state/sound-panel" "$HOME/.cache/sound-panel"
 rm -f "$HOME/.local/share/applications/$APP_ID.desktop"
 
+# per-mic settings helper
+if [ -f "$HOME/.config/systemd/user/sound-panel-tuner.service" ]; then
+  systemctl --user disable --now sound-panel-tuner.service >/dev/null 2>&1 || true
+  rm -f "$HOME/.config/systemd/user/sound-panel-tuner.service"
+  systemctl --user daemon-reload || true
+fi
+
 # WirePlumber setting changed by the app's simple (one-filter) mode.
 wpctl settings --delete linking.follow-default-target >/dev/null 2>&1 || true
 wpctl settings linking.follow-default-target true >/dev/null 2>&1 || true

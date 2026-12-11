@@ -119,6 +119,13 @@ json.dump(st, open(filters.SETTINGS, 'w'), indent=1)
   python3 "$DEST/filters.py"
   systemctl --user enable filter-chain.service >/dev/null 2>&1 || true
   systemctl --user restart filter-chain.service
+
+  # small helper that applies per-mic settings to the filter (tuner.py)
+  mkdir -p "$HOME/.config/systemd/user"
+  sed "s|@DEST@|$DEST|" "$SRC/data/sound-panel-tuner.service.in" \
+    > "$HOME/.config/systemd/user/sound-panel-tuner.service"
+  systemctl --user daemon-reload
+  systemctl --user enable --now sound-panel-tuner.service >/dev/null 2>&1 || true
 fi
 
 say "Done. Open \"Sound\" from your app launcher (and pin it to the dock if you like)."

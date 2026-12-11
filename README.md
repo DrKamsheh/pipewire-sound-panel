@@ -193,6 +193,11 @@ choice and situation, and confirms each app gets the sound it should.
   default mic is linked to the raw mic, then moved onto the filter, and that
   move fails (WirePlumber 0.5), leaving the app silent. Off, the app keeps the
   mic it asked for. Per-mic mode switches it back on; uninstall restores it.
+- Per-mic settings (Strong engine): a small user service (`tuner.py`,
+  `sound-panel-tuner.service`) watches the default mic and applies that mic's
+  own values from `~/.local/state/sound-panel/settings.json`, e.g. a stronger
+  post-filter for a laptop's built-in mics only:
+  `"mic_tuning": {"deepfilter": {"<mic node.name>": {"Post Filter Beta": 0.02}}}`.
 - Got a new headset? It's cleaned as the default mic right away. With
   per-mic filters on, press **Add new mics** to give it its own filter too.
 

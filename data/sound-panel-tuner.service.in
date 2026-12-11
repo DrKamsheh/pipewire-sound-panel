@@ -1,0 +1,12 @@
+[Unit]
+Description=Sound Panel: per-microphone noise-cancelling settings
+After=filter-chain.service wireplumber.service
+PartOf=filter-chain.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I @DEST@/tuner.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=filter-chain.service
