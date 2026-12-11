@@ -150,6 +150,11 @@ def main():
                     last = state
         else:
             last = None
+        # the filter's own entry must never be the default mic (it would have
+        # no real mic to clean); undo it whoever selected it
+        if pw.is_rn_out(default_mic() or ''):
+            if pw.fix_default_mic(pw.Graph()):
+                print('default mic was the filter entry; switched to', default_mic(), flush=True)
         if filters.engine() == 'deepfilter':
             boost_filter_threads(filter_chain_pid())
         time.sleep(2)

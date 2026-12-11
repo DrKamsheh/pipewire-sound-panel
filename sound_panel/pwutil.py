@@ -502,8 +502,21 @@ def fix_default_mic(g):
     """RNNoise must wrap a real mic; if it became the default itself, undo that."""
     if not is_rn_out(g.default_name('source')):
         return False
+    real = [m for m in g.mics() if not g.props(m).get('node.link-group')]
+    # prefer the user's earlier choices, in WirePlumber's saved order
+    order = []
+    try:
+        with open(os.path.expanduser('~/.local/state/wireplumber/default-nodes')) as f:
+            for line in f:
+                key, _, val = line.strip().partition('=')
+                if key.startswith('default.configured.audio.source'):
+                    order.append(val)
+    except OSError:
+        pass
+    by_name = {g.props(m).get('node.name'): m for m in real}
+    preferred = [by_name[n] for n in order if n in by_name]
     feeding = [s for s in g.feeds_into(g.by_name(RN_IN) or -1) if g.is_device(s)]
-    mics = feeding or [m for m in g.mics() if not g.props(m).get('node.link-group')]
+    mics = preferred or feeding or real
     if mics:
         set_default(mics[0])
         return True
