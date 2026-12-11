@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Sound
+GenericName=Volume Mixer & Noise Cancelling
+Comment=App volumes, output and microphone, and live mic noise cancelling
+Exec=python3 @DEST@/sound.py
+Icon=multimedia-volume-control
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+Keywords=volume;sound;mixer;audio;speaker;microphone;noise;rnnoise;cancelling;
+StartupNotify=true
+Actions=volume;noise;
+
+[Desktop Action volume]
+Name=Volume Mixer
+Exec=python3 @DEST@/sound.py
+
+[Desktop Action noise]
+Name=Noise Cancelling
+Exec=python3 @DEST@/sound.py --noise
