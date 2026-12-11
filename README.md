@@ -262,6 +262,11 @@ everything, run `./uninstall.sh`.
   apps) or with the environment variable
   `QTWEBENGINE_CHROMIUM_FLAGS=--disable-features=WebRtcAllowInputVolumeAdjustment`
   (Qt WebEngine apps).
+- **Recordings stutter with the Strong engine while a heavy app is open**
+  (e.g. a web-based messenger recording a voice note). The noise filter is
+  losing CPU to that app. Sound Panel raises the filter's priority
+  automatically; for the most reliable result add yourself to the
+  `pipewire` group once and reboot: `sudo usermod -aG pipewire $USER`.
 - **An app records only silence.** Check "Remembered app volumes" and
   "Apps using the microphone" in the Volume tab. A volume saved at 0 keeps
   an app silent; restart the app after fixing it.

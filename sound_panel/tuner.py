@@ -74,6 +74,61 @@ def apply(node_id, node, values):
     _out(['pw-cli', 'set-param', str(node_id), 'Props', f'{{ params = [ {params} ] }}'])
 
 
+# --- keep the noise filter from being starved -----------------------------
+# DeepFilterNet does its work in its own worker threads (a new one per
+# recording) at normal priority, not in PipeWire's real-time audio thread.
+# A busy app (e.g. a web-based messenger encoding a voice note) then takes
+# CPU from it and the filter falls behind: stutter. Raise those threads to
+# nice -11 like PipeWire's own helpers. Works directly when the user is in the
+# "pipewire" group (Ubuntu grants it nice -19); otherwise asks rtkit, but only
+# for threads that are actually busy (rtkit caps boosted threads per user).
+BOOST_NICE = -11
+_cpu_seen = {}
+_rtkit_refused = set()
+
+
+def _thread_cpu(pid, tid):
+    try:
+        f = open(f'/proc/{pid}/task/{tid}/stat').read().rsplit(')', 1)[1].split()
+        return int(f[11]) + int(f[12])          # utime + stime (ticks)
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def boost_filter_threads(pid):
+    if not pid or pid == '0':
+        return
+    try:
+        tids = os.listdir(f'/proc/{pid}/task')
+    except OSError:
+        return
+    for tid in tids:
+        t = int(tid)
+        try:
+            if os.getpriority(os.PRIO_PROCESS, t) <= BOOST_NICE:
+                continue
+        except OSError:
+            continue
+        try:
+            os.setpriority(os.PRIO_PROCESS, t, BOOST_NICE)
+            continue
+        except PermissionError:
+            pass
+        cpu = _thread_cpu(pid, t)
+        busy = cpu is not None and cpu - _cpu_seen.get(t, cpu) >= 20   # >=10% over 2 s
+        _cpu_seen[t] = cpu
+        if busy and t not in _rtkit_refused:
+            r = subprocess.run(
+                ['busctl', '--system', 'call', '--', 'org.freedesktop.RealtimeKit1',
+                 '/org/freedesktop/RealtimeKit1', 'org.freedesktop.RealtimeKit1',
+                 'MakeThreadHighPriorityWithPID', 'tti', str(pid), str(t), str(BOOST_NICE)],
+                capture_output=True, text=True, timeout=5)
+            if r.returncode != 0:
+                _rtkit_refused.add(t)
+            print(f'rtkit boost thread {t}: {"ok" if r.returncode == 0 else r.stderr.strip()}',
+                  flush=True)
+
+
 def main():
     last = None
     reapply_at = 0.0   # a just-(re)started filter may reset its controls once
@@ -95,6 +150,8 @@ def main():
                     last = state
         else:
             last = None
+        if filters.engine() == 'deepfilter':
+            boost_filter_threads(filter_chain_pid())
         time.sleep(2)
 
 
