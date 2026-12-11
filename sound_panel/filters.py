@@ -82,6 +82,10 @@ def _module(suffix, label, values, target=None, after=None):
       capture.props = {{
         node.name    = "{pw.RN_IN}{suffix}"
         node.passive = true
+        # Internal: desktops (e.g. GNOME's mic privacy icon) otherwise count
+        # this always-present stream as an app recording, and show the mic
+        # as in use all the time.
+        media.class  = Stream/Input/Audio/Internal
       }}
       playback.props = {{
         node.name         = "{pw.RN_OUT}{suffix}"
