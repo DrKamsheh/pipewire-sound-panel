@@ -7,7 +7,7 @@ controls to that mic's own values, from ~/.local/state/sound-panel/settings.json
 
     "mic_tuning": {
       "deepfilter": {
-        "<mic node.name>": { "Post Filter Beta": 0.02 }
+        "<mic node.name>": { "Post Filter Beta": 0.01, "Attenuation Limit (dB)": 40 }
       }
     }
 
@@ -26,7 +26,8 @@ import pwutil as pw  # noqa: E402
 
 # engine -> (graph node name, {control: default})
 ENGINE_CONTROLS = {
-    'deepfilter': ('deepfilter', {'Post Filter Beta': 0.0}),
+    'deepfilter': ('deepfilter', {'Post Filter Beta': 0.0,
+                                  'Attenuation Limit (dB)': pw.DFN_ATTENUATION}),
 }
 
 
