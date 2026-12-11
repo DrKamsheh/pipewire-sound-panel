@@ -34,6 +34,21 @@ def _settings():
         return {}
 
 
+def _set_follow_default(on):
+    """WirePlumber's linking.follow-default-target, off in simple mode.
+
+    With it on, a stream that names the current default mic is first linked
+    to the raw mic, then moved onto the RNNoise filter, and that move fails
+    (WirePlumber 0.5): the app records nothing. Off, such an app just keeps
+    the mic it asked for (raw), like any other direct pick in simple mode.
+    Per-mic filters catch these apps first, so there it can stay on."""
+    if on:
+        pw.run(['wpctl', 'settings', '--delete', 'linking.follow-default-target'])
+        pw.run(['wpctl', 'settings', 'linking.follow-default-target', 'true'])
+    else:
+        pw.run(['wpctl', 'settings', '--save', 'linking.follow-default-target', 'false'])
+
+
 def per_mic_enabled():
     return bool(_settings().get('per_mic', False))
 
@@ -159,6 +174,7 @@ def write(add_current=True):
     tmp = path + '.tmp'
     with open(tmp, 'w') as f:
         f.write(build(mics if per_mic_enabled() else {}, values))
+    _set_follow_default(per_mic_enabled())
     os.replace(tmp, path)
     return path
 

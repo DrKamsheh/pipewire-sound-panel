@@ -172,16 +172,11 @@ choice and situation, and confirms each app gets the sound it should.
   ones (`filter.smart.after`): when a mic is unplugged, its filter loses its
   target, and WirePlumber would otherwise chain the general filter onto it
   and record silence.
-- Known limitation without per-mic filters: a PipeWire-native app (e.g.
-  `pw-record --target`) that names the *current default* mic gets no sound,
-  because WirePlumber fails to move it onto the filter. Apps using the
-  PulseAudio or ALSA API (nearly all desktop apps) are not affected; per-mic
-  filters avoid it.
-- The filters are listed in your desktop's microphone menu as
-  "RNNoise … (automatic, leave unselected)". Hiding them makes apps that use
-  the PulseAudio API (most browsers and desktop apps) fail to record, so
-  they stay visible. Keep a real mic selected there; if an RNNoise entry is
-  picked anyway, the app switches back to a real mic.
+- Without per-mic filters, Sound Panel turns off WirePlumber's
+  `linking.follow-default-target`. With it on, an app that names the current
+  default mic is linked to the raw mic, then moved onto the filter, and that
+  move fails (WirePlumber 0.5), leaving the app silent. Off, the app keeps the
+  mic it asked for. Per-mic mode switches it back on; uninstall restores it.
 - Got a new headset? It's cleaned as the default mic right away. With
   per-mic filters on, press **Add new mics** to give it its own filter too.
 

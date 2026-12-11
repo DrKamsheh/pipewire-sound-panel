@@ -100,7 +100,6 @@ def main():
     print('mode:', 'per-mic filters' if filters.per_mic_enabled() else
           'simple (one filter; direct picks of a non-default mic stay raw)')
     results = {'ok': 0, 'bad': 0}
-    known = []
 
     def scenario(title, a_present=True):
         default = graph().default_name('source')
@@ -137,20 +136,17 @@ def main():
                         and (target != a or a_present)):
                     want = target
                     ok = res == 'raw:' + target
-                # simple mode, known WirePlumber issue: a PipeWire-native app
-                # that names the *current default* mic gets moved to the
-                # filter and that move fails (no sound). Reported, not hidden.
-                if (not filters.per_mic_enabled() and kind == 'pipewire'
-                        and target == d and res == 'none'):
-                    known.append(f'{title}: pipewire picks {pick}')
-                    ok = 'known'
-                results['ok' if ok is True else 'bad' if not ok else 'known'] = \
-                    results.get('ok' if ok is True else 'bad' if not ok else 'known', 0) + 1
+                # simple mode: an app naming the current default mic may keep
+                # it raw (Sound Panel turns off WirePlumber's follow-default
+                # move, which otherwise fails and leaves the app silent)
+                if (not filters.per_mic_enabled() and target == d
+                        and res in ('raw:' + target, 'clean:' + target)):
+                    ok = True
+                results['ok' if ok else 'bad'] += 1
                 shown = res
                 for m, label in short.items():
                     shown = shown.replace(m, label)
-                tagtxt = 'OK ' if ok is True else 'KNOWN' if ok else 'BAD'
-                print(f"  {tagtxt:5}  {kind:8} picks {pick:10} -> {shown}"
+                print(f"  {'OK ' if ok else 'BAD'}  {kind:8} picks {pick:10} -> {shown}"
                       + ('' if ok else f'   (expected {short.get(want, want)})'))
                 time.sleep(0.4)
 
@@ -179,13 +175,7 @@ def main():
                     pw.run(['wpctl', 'set-profile', str(fresh.id), str(prof['index'])])
                 time.sleep(2.5)
         set_default(a)
-    print(f"\n{results['ok']} OK, {results['bad']} BAD, {results.get('known', 0)} KNOWN")
-    if known:
-        print('KNOWN: in simple mode, a PipeWire-native app that names the current '
-              'default mic is left unlinked by WirePlumber (moving it to the filter '
-              'fails). Turn on per-mic filters to avoid it:')
-        for k in known:
-            print('  -', k)
+    print(f"\n{results['ok']} OK, {results['bad']} BAD")
     sys.exit(1 if results['bad'] else 0)
 
 
