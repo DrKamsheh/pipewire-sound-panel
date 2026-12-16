@@ -73,6 +73,38 @@ def pct_to_lin(pct):
     return (max(pct, 0) / 100) ** 3
 
 
+# Names audio libraries give when the app sets none, e.g. Handy shows up as
+# "cpal-pulseaudio-<pid>". For these, look the process up instead.
+GENERIC_APP_NAME = re.compile(
+    r'^(cpal-pulseaudio-\d+|ALSA plug-in \[.*\]|PipeWire ALSA \[.*\])$')
+_desktop_cache = {}
+
+
+def desktop_app(pid):
+    """(name, icon) of the installed app running as `pid`, or None."""
+    try:
+        pid = int(pid)
+        with open(f'/proc/{pid}/comm') as f:
+            names = {f.read().strip(),
+                     os.path.basename(os.readlink(f'/proc/{pid}/exe'))}
+    except (TypeError, ValueError, OSError):
+        return None
+    key = frozenset(names)
+    if key not in _desktop_cache:
+        _desktop_cache[key] = None
+        try:
+            from gi.repository import Gio
+            for a in Gio.AppInfo.get_all():
+                if os.path.basename(a.get_executable() or '') in names:
+                    icon = a.get_icon()
+                    _desktop_cache[key] = (a.get_display_name(),
+                                           icon.to_string() if icon else None)
+                    break
+        except ImportError:
+            pass
+    return _desktop_cache[key]
+
+
 class Graph:
     """One snapshot of the PipeWire graph from pw-dump."""
 
@@ -131,8 +163,21 @@ class Graph:
 
     def app_name(self, nid):
         p = self.props(nid)
-        return (p.get('application.name') or p.get('node.description')
+        name = (p.get('application.name') or p.get('node.description')
                 or p.get('media.name') or p.get('node.name') or f'#{nid}')
+        if GENERIC_APP_NAME.match(name):
+            found = desktop_app(p.get('application.process.id'))
+            if found:
+                return found[0]
+        return name
+
+    def app_icon(self, nid):
+        p = self.props(nid)
+        icon = p.get('application.icon-name')
+        if not icon and GENERIC_APP_NAME.match(p.get('application.name') or ''):
+            found = desktop_app(p.get('application.process.id'))
+            icon = found and found[1]
+        return icon
 
     def is_own(self, nid):
         return self.props(nid).get('application.name') == PANEL_TAG
@@ -333,8 +378,10 @@ class LevelMeter:
 
     RATE, CHUNK = 16000, 320  # 20 ms
 
-    def __init__(self, target):
+    def __init__(self, target, capture_sink=False):
+        """`capture_sink`: `target` is an output; measure what it plays."""
         self.target, self.db, self.proc = target, -90.0, None
+        self.capture_sink = capture_sink
         self._stop = False
         threading.Thread(target=self._loop, daemon=True).start()
 
@@ -344,7 +391,9 @@ class LevelMeter:
                 ['pw-cat', '--record', '--raw', '--target', self.target,
                  '--rate', str(self.RATE), '--channels', '1', '--format', 's16',
                  '--latency', '20ms', '-P',
-                 f'{{ application.name = "{PANEL_TAG}" node.dont-reconnect = true }}',
+                 f'{{ application.name = "{PANEL_TAG}" node.dont-reconnect = true'
+                 + (' stream.capture.sink = true' if self.capture_sink else '')
+                 + ' }',
                  '-'],
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         except OSError:

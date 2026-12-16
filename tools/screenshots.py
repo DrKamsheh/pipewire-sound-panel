@@ -133,8 +133,9 @@ def fake_run(args, timeout=5):
 class FakeMeter:
     """Animated-looking but static levels: voice on the mic, voice passing."""
 
-    def __init__(self, target):
-        self.db = -30.0 if pw.is_rn_out(target) else -22.0
+    def __init__(self, target, capture_sink=False):
+        self.db = -24.0 if capture_sink else (
+            -30.0 if pw.is_rn_out(target) else -22.0)
 
     def stop(self):
         pass

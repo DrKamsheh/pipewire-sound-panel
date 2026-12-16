@@ -85,9 +85,13 @@ cancelling is on.
 
 **Volume tab**
 - Choose your speakers/headphones and your microphone.
+- **Live level** for each: the mic icon fills up as you talk, the speaker
+  icon as sound plays, with a percentage. Check a device works before
+  starting a call, without recording or playing a test sound.
 - A volume slider for every app that is playing sound.
 - Which apps are using your microphone, and whether each one is getting the
-  noise-cancelled sound.
+  noise-cancelled sound. Apps that give no name of their own
+  (e.g. ones showing as "cpal-pulseaudio-1234") are shown by their real name.
 - **Remembered app volumes**: the level each app starts at, so you can spot
   why an app is always quiet.
 - **Quick switches**: turn any device's output or microphone off and on.

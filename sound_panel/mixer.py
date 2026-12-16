@@ -7,12 +7,77 @@ import time
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Graphene, Gtk  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pwutil as pw  # noqa: E402
 
 QUIET = 60  # an app's own volume below this (~ -13 dB) is flagged
+METER_FLOOR = -70.0  # dBFS shown as 0% by the live level icons
+
+
+def level_pct(db):
+    return round(min(max((db - METER_FLOOR) / -METER_FLOOR, 0.0), 1.0) * 100)
+
+
+class LevelIcon(Gtk.Widget):
+    """A symbolic icon that fills from the bottom up with the live level."""
+
+    SIZE = 28
+
+    def __init__(self, icon_name):
+        super().__init__(valign=Gtk.Align.CENTER)
+        self.icon_name, self.fraction, self._paint = icon_name, 0.0, None
+
+    def set_fraction(self, frac):
+        frac = min(max(frac, 0.0), 1.0)
+        if abs(frac - self.fraction) > 0.005:
+            self.fraction = frac
+            self.queue_draw()
+
+    def do_measure(self, orientation, for_size):
+        return self.SIZE, self.SIZE, -1, -1
+
+    def do_snapshot(self, snap):
+        if self._paint is None:
+            theme = Gtk.IconTheme.get_for_display(self.get_display())
+            self._paint = theme.lookup_icon(
+                self.icon_name, None, self.SIZE, self.get_scale_factor(),
+                Gtk.TextDirection.NONE, 0)
+        w, h = self.get_width(), self.get_height()
+        fg = self.get_color()
+        dim = fg.copy()
+        dim.alpha = 0.25
+        self._paint.snapshot_symbolic(snap, w, h, [dim])
+        top = h * (1 - self.fraction)
+        if self.fraction > 0:
+            snap.push_clip(Graphene.Rect().init(0, top, w, h - top))
+            accent = Adw.StyleManager.get_default().get_accent_color_rgba()
+            self._paint.snapshot_symbolic(snap, w, h, [accent])
+            snap.pop()
+
+
+class LevelRow(Adw.ActionRow):
+    """'Live level' row: filling icon plus a percentage."""
+
+    def __init__(self, icon_name, subtitle):
+        super().__init__(title='Live level', subtitle=subtitle)
+        self.icon = LevelIcon(icon_name)
+        self.label = Gtk.Label(label='–', width_chars=5, xalign=1)
+        self.label.add_css_class('numeric')
+        box = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+        box.append(self.icon)
+        box.append(self.label)
+        self.add_suffix(box)
+
+    def show(self, db):
+        if db is None:
+            self.icon.set_fraction(0)
+            self.label.set_text('–')
+            return
+        pct = level_pct(db)
+        self.icon.set_fraction(pct / 100)
+        self.label.set_text(f'{pct}%')
 
 
 class VolumeControl(Gtk.Box):
@@ -70,7 +135,15 @@ class DeviceGroup(Adw.PreferencesGroup):
                                  maximum=150 if kind == 'sink' else 100)
         self.vol_row.add_suffix(self.vol)
         self.add(self.vol_row)
+        if kind == 'sink':
+            self.level = LevelRow('audio-speakers-symbolic',
+                                  'Fills while sound plays on this device')
+        else:
+            self.level = LevelRow('audio-input-microphone-symbolic',
+                                  'Talk: fills with what this mic hears')
+        self.add(self.level)
         self.current = None
+        self.current_name = None
 
     def _picked(self, *_):
         i = self.combo.get_selected()
@@ -94,6 +167,7 @@ class DeviceGroup(Adw.PreferencesGroup):
         default = g.default_name(self.kind)
         self.current = next((n for n in ids
                              if g.props(n).get('node.name') == default), None)
+        self.current_name = default if self.current is not None else None
         if self.current is not None:
             self.combo.set_selected(ids.index(self.current))
             pct, muted = vols.get(self.current, (0, False))
@@ -118,7 +192,7 @@ class StreamRows:
         for nid in ids:
             if nid not in self.rows:
                 row = Adw.ActionRow(title=GLib.markup_escape_text(g.app_name(nid)))
-                icon = g.props(nid).get('application.icon-name')
+                icon = g.app_icon(nid)
                 row.add_prefix(Gtk.Image(
                     icon_name=icon or ('audio-x-generic-symbolic' if self.playback
                                        else 'audio-input-microphone-symbolic'),
@@ -304,8 +378,38 @@ class MixerPage(Adw.Bin):
         self.set_child(page)
 
         self._busy = False
+        self.active = False
+        self.meters, self.meter_targets = {}, {}
         self.refresh()
         GLib.timeout_add(1000, self.refresh)
+        GLib.timeout_add(50, self._tick)
+
+    # Live levels: meters run only while this tab is shown.
+    def set_active(self, active):
+        self.active = active
+        self._meters()
+
+    def _meters(self):
+        want = {'out': self.out.current_name, 'mic': self.mic.current_name}
+        for key, target in want.items():
+            target = target if self.active else None
+            if self.meter_targets.get(key) != target:
+                if key in self.meters:
+                    self.meters.pop(key).stop()
+                self.meter_targets[key] = target
+                if target:
+                    self.meters[key] = pw.LevelMeter(target,
+                                                     capture_sink=key == 'out')
+
+    def _tick(self):
+        for key, group in (('out', self.out), ('mic', self.mic)):
+            m = self.meters.get(key)
+            group.level.show(m.db if m else None)
+        return True
+
+    def shutdown(self):
+        self.active = False
+        self._meters()
 
     # Read the graph off the UI thread, then apply it.
     def refresh(self):
@@ -331,6 +435,7 @@ class MixerPage(Adw.Bin):
         self.quick.update(*quick, bool(rn_outs))
         self.out.update(g, sinks, vols)
         self.mic.update(g, mics, vols)
+        self._meters()
         self.play_rows.update(g, g.playing(), rn_outs)
         self.rec_rows.update(g, g.recording(), rn_outs)
         self._apply_saved(saved)

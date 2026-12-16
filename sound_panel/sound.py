@@ -45,10 +45,13 @@ class SoundWindow(Adw.ApplicationWindow):
         self.stack.set_visible_child_name(name)
 
     def _tab_changed(self, *_):
-        self.noise.set_active(self.stack.get_visible_child_name() == 'noise')
+        tab = self.stack.get_visible_child_name()
+        self.noise.set_active(tab == 'noise')
+        self.mixer.set_active(tab == 'volume')
 
     def _closing(self, *_):
         self.noise.shutdown()
+        self.mixer.shutdown()
         return False
 
 
