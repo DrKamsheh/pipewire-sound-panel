@@ -275,6 +275,10 @@ def toggle_mute(nid):
     run(['wpctl', 'set-mute', str(nid), 'toggle'])
 
 
+def set_mute(nid, muted):
+    run(['wpctl', 'set-mute', str(nid), '1' if muted else '0'])
+
+
 def set_default(nid):
     run(['wpctl', 'set-default', str(nid)])
 

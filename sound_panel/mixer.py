@@ -72,14 +72,18 @@ class LevelRow(Adw.ActionRow):
         self.test.connect('clicked', lambda *_: on_test())
         self.add_suffix(self.test)
         self.icon = LevelIcon(icon_name)
-        self.label = Gtk.Label(label='–', width_chars=5, xalign=1)
+        self.label = Gtk.Label(label='–', width_chars=6, xalign=1)
         self.label.add_css_class('numeric')
         box = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         box.append(self.icon)
         box.append(self.label)
         self.add_suffix(box)
 
-    def show(self, db):
+    def show(self, db, muted=False):
+        if muted:
+            self.icon.set_fraction(0)
+            self.label.set_text('Muted')
+            return
         if db is None:
             self.icon.set_fraction(0)
             self.label.set_text('–')
@@ -443,7 +447,15 @@ class MixerPage(Adw.Bin):
 
         for grp in (self.quick, self.out, self.mic, play, rec, saved):
             page.add(grp)
-        self.set_child(page)
+        # Shown while the default mic is muted (mute key, GNOME, an app...)
+        self.mic_banner = Adw.Banner(button_label='Unmute')
+        self.mic_banner.connect('button-clicked', self._unmute_mic)
+        self.mic_muted = False
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.append(self.mic_banner)
+        page.set_vexpand(True)
+        box.append(page)
+        self.set_child(box)
 
         self._busy = False
         self.active = False
@@ -472,8 +484,16 @@ class MixerPage(Adw.Bin):
     def _tick(self):
         for key, group in (('out', self.out), ('mic', self.mic)):
             m = self.meters.get(key)
-            group.level.show(m.db if m else None)
+            group.level.show(m.db if m else None,
+                             muted=key == 'mic' and self.mic_muted)
         return True
+
+    def _unmute_mic(self, *_):
+        nid = self.mic.current
+        if nid is not None:
+            self.mic_banner.set_revealed(False)
+            threading.Thread(target=pw.set_mute, args=(nid, False),
+                             daemon=True).start()
 
     def shutdown(self):
         self.active = False
@@ -505,6 +525,12 @@ class MixerPage(Adw.Bin):
         self.out.update(g, sinks, vols)
         self.mic.update(g, mics, vols)
         self._meters()
+        cur = self.mic.current
+        self.mic_muted = cur is not None and vols.get(cur, (0, False))[1]
+        if self.mic_muted:
+            self.mic_banner.set_title(GLib.markup_escape_text(
+                f'{g.label(cur)} is muted: apps hear silence'))
+        self.mic_banner.set_revealed(self.mic_muted)
         self.play_rows.update(g, g.playing(), rn_outs)
         self.rec_rows.update(g, g.recording(), rn_outs)
         self._apply_saved(saved)

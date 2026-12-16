@@ -89,6 +89,8 @@ cancelling is on.
   icon as sound plays, with a percentage. Check a device works before
   starting a call. **Test** buttons: the output one says "front left",
   "front right"; the mic one records 4 seconds and plays them back.
+- **Muted mic warning**: if your mic is muted (the mic-mute key, GNOME,
+  or an app), a banner at the top says so and has an **Unmute** button.
 - **Always use this mic when connected**: pick a favourite mic (say, your
   headset). Whenever it's plugged in, Sound Panel switches to it within about
   2 seconds, even if an app or the system picked another one.
