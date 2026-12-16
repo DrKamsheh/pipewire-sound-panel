@@ -167,8 +167,19 @@ class Graph:
                 if not self.is_own(n) and not self.props(n).get('node.link-group')]
 
     def recording(self):
+        """Apps recording a mic. Leaves out level meters (e.g. GNOME
+        Settings' peak detectors) and streams that capture a speaker."""
+        def listens_only(n):
+            p = self.props(n)
+            if str(p.get('stream.monitor')).lower() == 'true' or \
+                    str(p.get('stream.capture.sink')).lower() == 'true':
+                return True
+            srcs = self.feeds_into(n)
+            return bool(srcs) and all(
+                self.props(s).get('media.class') == 'Audio/Sink' for s in srcs)
         return [n for n in self.of_class('Stream/Input/Audio')
-                if not self.is_own(n) and not self.props(n).get('node.link-group')]
+                if not self.is_own(n) and not self.props(n).get('node.link-group')
+                and not listens_only(n)]
 
     def stream_volume(self, nid):
         """(percent, muted, n_channels) as an app's own volume."""
@@ -367,8 +378,11 @@ SINK, SOURCE = 'Audio/Sink', 'Audio/Source'
 class Card:
     """An audio device (sound card / headset) and the profiles it offers."""
 
-    def __init__(self, obj):
+    def __init__(self, obj, live=frozenset()):
         info = obj.get('info') or {}
+        # Kinds of nodes (SINK/SOURCE) this card has right now. Some cards
+        # report the "off" profile while their speakers and mics work.
+        self.live = set(live)
         p, par = info.get('props') or {}, info.get('params') or {}
         self.id = obj['id']
         self.key = p.get('device.name') or str(self.id)
@@ -404,8 +418,9 @@ class Card:
         on = self.cur_name not in (None, 'off')
         if self.bt:
             return [('out', on)]
+        kinds = self.cur['kinds'] if on else self.live
+        on = on or bool(self.live)
         sets = {frozenset(x['kinds']) for x in use}
-        kinds = self.cur['kinds'] if on else set()
         if ({frozenset({SINK})} | {frozenset({SOURCE})}) <= sets:
             return [('out', SINK in kinds), ('in', SOURCE in kinds)]
         if all(s == frozenset({SINK}) for s in sets):
@@ -452,7 +467,14 @@ def cards():
         objs = json.loads(run(['pw-dump']) or '[]')
     except json.JSONDecodeError:
         return []
-    out = [Card(o) for o in objs if o.get('type', '').endswith(':Device')
+    live = {}
+    for o in objs:
+        p = (o.get('info') or {}).get('props') or {}
+        if o.get('type', '').endswith(':Node') and p.get('device.id') is not None \
+                and p.get('media.class') in (SINK, SOURCE):
+            live.setdefault(int(p['device.id']), set()).add(p['media.class'])
+    out = [Card(o, live.get(o['id'], ())) for o in objs
+           if o.get('type', '').endswith(':Device')
            and ((o.get('info') or {}).get('props') or {}).get('media.class')
            == 'Audio/Device']
     return [c for c in out if c.switches()]
