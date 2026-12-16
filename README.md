@@ -91,6 +91,9 @@ cancelling is on.
 - **Remembered app volumes**: the level each app starts at, so you can spot
   why an app is always quiet.
 - **Quick switches**: turn any device's output or microphone off and on.
+- **Speakers: sound card switch**: shows the sound card's own speaker
+  switch, which system volume settings don't show. If it is off, the speakers
+  are silent at any volume; one click turns it back on.
 
 ## Supported systems
 
@@ -270,6 +273,10 @@ everything, run `./uninstall.sh`.
 - **An app records only silence.** Check "Remembered app volumes" and
   "Apps using the microphone" in the Volume tab. A volume saved at 0 keeps
   an app silent; restart the app after fixing it.
+- **No sound from the laptop speakers, but the volume is up and not
+  muted.** The sound card's own speaker switch can get stuck off, and no
+  volume control shows it. Turn on **Speakers: sound card switch** in Quick
+  switches (or run `amixer -c <card> sset Speaker on`).
 
 ## Development
 

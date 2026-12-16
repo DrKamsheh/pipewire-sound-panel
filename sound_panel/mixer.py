@@ -212,7 +212,7 @@ class QuickSwitches(Adw.PreferencesGroup):
             want = cur | {k} if on else cur - {k}
         card.set_kinds(want)
 
-    def update(self, cards, bt_mics, rn_on):
+    def update(self, cards, bt_mics, speakers, rn_on):
         entries = []  # key, title, subtitle, icon, action, state
         if pw.rn_installed():
             entries.append(('nc', None, None, None, None, rn_on))
@@ -239,6 +239,12 @@ class QuickSwitches(Adw.PreferencesGroup):
                         'removes their call mode. Switching pauses sound a few seconds.',
                         'audio-input-microphone-symbolic',
                         lambda on: pw.set_bt_mics(on), bt_mics))
+        for s in speakers:
+            title = 'Speakers: sound card switch'
+            if len(speakers) > 1:
+                title += f' ({s.name})'
+            entries.append((s.key, title, '', 'audio-speakers-symbolic',
+                            s.set, s.on))
         sig = [e[0] for e in entries]
         if sig != self.sig:
             self.sig = sig
@@ -254,6 +260,15 @@ class QuickSwitches(Adw.PreferencesGroup):
             row = self.rows.get(key)
             if row is not None and row.get_sensitive():
                 row.set_active(state)
+            if row is not None and key.startswith('hwspk:'):
+                row.set_subtitle(
+                    'On: sound can reach the speakers' if state else
+                    '⚠ Off: the speakers stay silent at any volume. '
+                    'Switch on to fix “no sound”.')
+                if state:
+                    row.remove_css_class('warning')
+                else:
+                    row.add_css_class('warning')
         self._guard = False
 
 
@@ -307,7 +322,7 @@ class MixerPage(Adw.Bin):
         sinks, mics = g.sinks(), g.mics()
         vols = {n: pw.device_volume(n) for n in sinks + mics}
         saved = pw.saved_volumes()
-        quick = (pw.cards(), pw.bt_mics_enabled())
+        quick = (pw.cards(), pw.bt_mics_enabled(), pw.speaker_switches())
         GLib.idle_add(self._apply, g, sinks, mics, vols, saved, quick)
 
     def _apply(self, g, sinks, mics, vols, saved, quick):

@@ -458,6 +458,45 @@ def cards():
     return [c for c in out if c.switches()]
 
 
+# The sound card's own "Speaker" switch (ALSA mixer). It sits below PipeWire:
+# when it is off the speakers are silent although the system volume looks
+# normal and unmuted, and no PipeWire tool shows it.
+HW_SPEAKER = 'Speaker'
+HW_SPEAKER_ON_PCT = 80  # volume used when switching on a control left at 0
+
+
+class SpeakerSwitch:
+    def __init__(self, index, name, on, pct):
+        self.index, self.name, self.on, self.pct = index, name, on, pct
+        self.key = f'hwspk:{name}'
+
+    def set(self, on):
+        args = ['amixer', '-c', str(self.index), 'sset', HW_SPEAKER,
+                'on' if on else 'off']
+        if on and self.pct == 0:
+            args.append(f'{HW_SPEAKER_ON_PCT}%')
+        run(args)
+
+
+def speaker_switches():
+    """Cards with an ALSA 'Speaker' playback switch, and whether it is on."""
+    try:
+        with open('/proc/asound/cards') as f:
+            listing = f.read()
+    except OSError:
+        return []
+    out = []
+    for m in re.finditer(r'^\s*(\d+)\s+\[(\S+)\s*\]', listing, re.M):
+        info = run(['amixer', '-c', m.group(1), 'sget', HW_SPEAKER])
+        states = re.findall(r'\[(on|off)\]', info)
+        if 'pswitch' not in info or not states:
+            continue
+        pcts = [int(p) for p in re.findall(r'\[(\d+)%\]', info)]
+        out.append(SpeakerSwitch(int(m.group(1)), m.group(2),
+                                 'on' in states, max(pcts, default=0)))
+    return out
+
+
 BT_ROLES_CONF = os.path.expanduser(
     '~/.config/wireplumber/wireplumber.conf.d/60-sound-panel-bluetooth.conf')
 BT_ROLES_NO_CALLS = '''# Written by Sound Panel ("Bluetooth microphone" switch off).
