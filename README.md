@@ -87,7 +87,11 @@ cancelling is on.
 - Choose your speakers/headphones and your microphone.
 - **Live level** for each: the mic icon fills up as you talk, the speaker
   icon as sound plays, with a percentage. Check a device works before
-  starting a call, without recording or playing a test sound.
+  starting a call. **Test** buttons: the output one says "front left",
+  "front right"; the mic one records 4 seconds and plays them back.
+- **Always use this mic when connected**: pick a favourite mic (say, your
+  headset). Whenever it's plugged in, Sound Panel switches to it within about
+  2 seconds, even if an app or the system picked another one.
 - A volume slider for every app that is playing sound.
 - Which apps are using your microphone, and whether each one is getting the
   noise-cancelled sound. Apps that give no name of their own

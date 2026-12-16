@@ -49,6 +49,22 @@ def _set_follow_default(on):
         pw.run(['wpctl', 'settings', '--save', 'linking.follow-default-target', 'false'])
 
 
+def preferred_mic():
+    """node.name of the mic to use whenever it is connected, or None."""
+    return _settings().get('preferred_mic') or None
+
+
+def set_preferred_mic(name):
+    st = _settings()
+    if name:
+        st['preferred_mic'] = name
+    else:
+        st.pop('preferred_mic', None)
+    os.makedirs(pw.STATE_DIR, exist_ok=True)
+    with open(SETTINGS, 'w') as f:
+        json.dump(st, f, indent=1)
+
+
 def per_mic_enabled():
     return bool(_settings().get('per_mic', False))
 

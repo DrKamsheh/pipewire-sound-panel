@@ -435,6 +435,7 @@ class Card:
         p, par = info.get('props') or {}, info.get('params') or {}
         self.id = obj['id']
         self.key = p.get('device.name') or str(self.id)
+        self.alsa_card = p.get('api.alsa.card')
         self.bt = p.get('device.api') == 'bluez5'
         self.address = p.get('api.bluez5.address')
         desc = p.get('device.description') or p.get('device.name') or f'#{self.id}'
@@ -537,8 +538,9 @@ HW_SPEAKER_ON_PCT = 80  # volume used when switching on a control left at 0
 
 
 class SpeakerSwitch:
-    def __init__(self, index, name, on, pct):
+    def __init__(self, index, name, on, pct, label=None):
         self.index, self.name, self.on, self.pct = index, name, on, pct
+        self.label = label or name
         self.key = f'hwspk:{name}'
 
     def set(self, on):
@@ -549,8 +551,13 @@ class SpeakerSwitch:
         run(args)
 
 
-def speaker_switches():
-    """Cards with an ALSA 'Speaker' playback switch, and whether it is on."""
+def speaker_switches(known_cards=None):
+    """Cards with an ALSA 'Speaker' playback switch, and whether it is on.
+
+    With `known_cards` (from cards()), use their names, and leave out cards
+    whose output is off (the switch can't matter there)."""
+    by_alsa = {str(c.alsa_card): c for c in known_cards or []
+               if c.alsa_card is not None}
     try:
         with open('/proc/asound/cards') as f:
             listing = f.read()
@@ -563,8 +570,12 @@ def speaker_switches():
         if 'pswitch' not in info or not states:
             continue
         pcts = [int(p) for p in re.findall(r'\[(\d+)%\]', info)]
+        card = by_alsa.get(m.group(1))
+        if card is not None and SINK not in card.live:
+            continue
         out.append(SpeakerSwitch(int(m.group(1)), m.group(2),
-                                 'on' in states, max(pcts, default=0)))
+                                 'on' in states, max(pcts, default=0),
+                                 card.label if card is not None else None))
     return out
 
 

@@ -168,6 +168,15 @@ def main():
         if pw.is_rn_out(default_mic() or ''):
             if pw.fix_default_mic(pw.Graph()):
                 print('default mic was the filter entry; switched to', default_mic(), flush=True)
+        # "Always use this mic when connected": switch back to it whenever
+        # it is present and something else became the default
+        pref = filters.preferred_mic()
+        if pref and default_mic() != pref:
+            g = pw.Graph()
+            nid = g.by_name(pref)
+            if nid is not None and nid in g.mics():
+                pw.set_default(nid)
+                print('preferred mic is connected; switched to', pref, flush=True)
         if filters.engine() == 'deepfilter':
             boost_filter_threads(filter_chain_pid())
         time.sleep(2)

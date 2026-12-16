@@ -10,9 +10,15 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, GLib, Graphene, Gtk  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import filters  # noqa: E402
 import pwutil as pw  # noqa: E402
 
 QUIET = 60  # an app's own volume below this (~ -13 dB) is flagged
+OWN = f'{{ application.name = "{pw.PANEL_TAG}" }}'  # keeps tests out of the lists
+CACHE = os.path.expanduser('~/.cache/sound-panel')
+MIC_TEST_SECONDS = 4
+SPEAKER_TEST = [f'/usr/share/sounds/alsa/Front_{s}.wav' for s in ('Left', 'Right')]
+CHIME = '/usr/share/sounds/freedesktop/stereo/complete.oga'
 METER_FLOOR = -70.0  # dBFS shown as 0% by the live level icons
 
 
@@ -60,8 +66,11 @@ class LevelIcon(Gtk.Widget):
 class LevelRow(Adw.ActionRow):
     """'Live level' row: filling icon plus a percentage."""
 
-    def __init__(self, icon_name, subtitle):
+    def __init__(self, icon_name, subtitle, on_test):
         super().__init__(title='Live level', subtitle=subtitle)
+        self.test = Gtk.Button(label='Test', valign=Gtk.Align.CENTER)
+        self.test.connect('clicked', lambda *_: on_test())
+        self.add_suffix(self.test)
         self.icon = LevelIcon(icon_name)
         self.label = Gtk.Label(label='–', width_chars=5, xalign=1)
         self.label.add_css_class('numeric')
@@ -137,13 +146,60 @@ class DeviceGroup(Adw.PreferencesGroup):
         self.add(self.vol_row)
         if kind == 'sink':
             self.level = LevelRow('audio-speakers-symbolic',
-                                  'Fills while sound plays on this device')
+                                  'Fills while sound plays. Test says left, then right',
+                                  self._test_output)
         else:
             self.level = LevelRow('audio-input-microphone-symbolic',
-                                  'Talk: fills with what this mic hears')
+                                  'Talk: fills with what this mic hears. '
+                                  f'Test records {MIC_TEST_SECONDS} s and plays it back',
+                                  self._test_mic)
         self.add(self.level)
+        self.pref_row = None
+        if kind == 'source':
+            self.pref_row = Adw.SwitchRow(title='Always use this mic when connected')
+            self.pref_row.add_prefix(Gtk.Image(icon_name='starred-symbolic'))
+            self.pref_row.connect('notify::active', self._pref_toggled)
+            self.add(self.pref_row)
         self.current = None
         self.current_name = None
+
+    # --- tests ----------------------------------------------------------------
+    def _run_test(self, steps):
+        """Run (button label, command) steps in order, off the UI thread."""
+        btn = self.level.test
+        btn.set_sensitive(False)
+
+        def work():
+            for label, cmd in steps:
+                GLib.idle_add(btn.set_label, label)
+                pw.run(cmd, timeout=MIC_TEST_SECONDS + 5)
+            GLib.idle_add(btn.set_label, 'Test')
+            GLib.idle_add(btn.set_sensitive, True)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _test_output(self):
+        if not self.current_name:
+            return
+        files = [f for f in SPEAKER_TEST if os.path.exists(f)] or [CHIME]
+        self._run_test([('Playing…', ['pw-play', '--target', self.current_name,
+                                      '-P', OWN, f]) for f in files])
+
+    def _test_mic(self):
+        if not self.current_name:
+            return
+        os.makedirs(CACHE, exist_ok=True)
+        wav = os.path.join(CACHE, 'mic-test.wav')
+        self._run_test([
+            ('Talk now…', ['timeout', str(MIC_TEST_SECONDS), 'pw-record',
+                           '--target', self.current_name, '--channels', '1',
+                           '-P', OWN, wav]),
+            ('Playing back…', ['pw-play', '-P', OWN, wav]),
+        ])
+
+    def _pref_toggled(self, row, _pspec):
+        if self._guard:
+            return
+        filters.set_preferred_mic(self.current_name if row.get_active() else None)
 
     def _picked(self, *_):
         i = self.combo.get_selected()
@@ -168,6 +224,18 @@ class DeviceGroup(Adw.PreferencesGroup):
         self.current = next((n for n in ids
                              if g.props(n).get('node.name') == default), None)
         self.current_name = default if self.current is not None else None
+        if self.pref_row is not None:
+            pref = filters.preferred_mic()
+            self.pref_row.set_active(bool(pref) and pref == self.current_name)
+            if pref and pref != self.current_name:
+                nid = g.by_name(pref)
+                name = g.label(nid) if nid is not None else 'a mic that is unplugged'
+                sub = f'Preferred now: {name}. Turn on to prefer this one instead'
+            elif pref:
+                sub = 'Sound Panel switches back to it whenever it is plugged in'
+            else:
+                sub = 'Switch back to this mic whenever it is plugged in'
+            self.pref_row.set_subtitle(GLib.markup_escape_text(sub))
         if self.current is not None:
             self.combo.set_selected(ids.index(self.current))
             pct, muted = vols.get(self.current, (0, False))
@@ -316,7 +384,7 @@ class QuickSwitches(Adw.PreferencesGroup):
         for s in speakers:
             title = 'Speakers: sound card switch'
             if len(speakers) > 1:
-                title += f' ({s.name})'
+                title = f'{s.label} speakers: sound card switch'
             entries.append((s.key, title, '', 'audio-speakers-symbolic',
                             s.set, s.on))
         sig = [e[0] for e in entries]
@@ -426,7 +494,8 @@ class MixerPage(Adw.Bin):
         sinks, mics = g.sinks(), g.mics()
         vols = {n: pw.device_volume(n) for n in sinks + mics}
         saved = pw.saved_volumes()
-        quick = (pw.cards(), pw.bt_mics_enabled(), pw.speaker_switches())
+        cards = pw.cards()
+        quick = (cards, pw.bt_mics_enabled(), pw.speaker_switches(cards))
         GLib.idle_add(self._apply, g, sinks, mics, vols, saved, quick)
 
     def _apply(self, g, sinks, mics, vols, saved, quick):

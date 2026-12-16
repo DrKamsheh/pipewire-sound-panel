@@ -156,6 +156,8 @@ pw.dfn_installed = lambda: True
 pw.rn_enabled = lambda: True
 pw.rn_conf_values = lambda: dict(pw.RN_DEFAULTS)
 pw.spawn = lambda args: None
+import filters  # noqa: E402
+filters.preferred_mic = lambda: None  # demo: not the real setting
 
 import filters  # noqa: E402
 filters.missing_mics = lambda g=None: {}
